@@ -215,6 +215,20 @@ ul.benefits li{display:grid;grid-template-columns:auto 1fr;gap:11px;align-items:
 .day[aria-pressed="true"]{background:var(--teal);color:var(--ink);font-weight:700}
 .day:disabled{color:var(--ink-3);text-decoration:line-through;cursor:not-allowed;font-weight:400}
 .day.today{box-shadow:inset 0 0 0 2px var(--teal-2)}
+/* Movil: en una sola columna las horas quedan debajo del mes entero. Al tocar
+   un dia el mes se pliega a los siete dias de esa semana, aunque crucen de
+   mes, y las horas suben. Las flechas pasan a mover semanas. En escritorio
+   el mes y las horas van lado a lado, asi que todo esto queda oculto. */
+.wnav,.wlabel,.wkrow,.wkall{display:none}
+@media(max-width:820px){
+  .cal2.wk{gap:12px}
+  .cal2.wk .mnav,.cal2.wk .mlabel,.cal2.wk .mgrid{display:none}
+  .cal2.wk .wnav{display:grid}
+  .cal2.wk .wlabel{display:inline}
+  .cal2.wk .wkrow{display:grid;margin-bottom:2px}
+  .cal2.wk .wkall{display:block;margin:0;padding:0 2px;min-height:44px;background:none;border:none;
+    color:var(--teal-text);text-decoration:underline;cursor:pointer;font-size:13px;font-family:inherit}
+}
 /* Tres por fila, como produccion: medido, y=425 lleva 16:00, 17:00 y 18:00,
    y=503 lleva 19:00. Chip de 122x58. */
 .slots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:404px}
@@ -442,8 +456,6 @@ body.mobmode>#traceHost,body.mobmode>.fab{display:none}
    mentiria justo sobre donde cae el pliegue, que es lo que se viene a mirar. */
 .phscr{display:block;width:390px;height:844px;border:0;
   border-radius:31px;background:var(--card)}
-.phcap{text-align:center;margin:15px auto 0;max-width:430px;font-size:12px;
-  line-height:1.5;color:var(--ink-2)}
 /* Dentro del iframe la barra sobra: ya se eligio fuera. */
 body.framed .vbar,body.framed .vstage{display:none}
 /* En un movil de verdad no se simula un movil: el marco se retira. */
@@ -453,9 +465,6 @@ body.framed .vbar,body.framed .vstage{display:none}
     transform:none!important;margin-bottom:0!important}
   .phscr{width:100%;height:calc(100vh - 120px);border-radius:0;
     border-top:1px solid var(--line)}
-  /* En un movil de verdad el marco se retira y el iframe toma el ancho real
-     del aparato, asi que el pie afirmaria un tamano que no es el que se ve. */
-  .phcap{display:none}
   .vt{padding:0 15px}
 }
 /* Estos dos ajustes moviles van al final a proposito: sobrescriben reglas base
@@ -500,7 +509,6 @@ body.framed .vbar,body.framed .vstage{display:none}
 <div class="vstage" role="main" aria-label="Mobile preview">
   <h1 class="sr">The booking system at mobile size</h1>
   <div class="phone"><iframe class="phscr" id="phscr" title="The booking system at mobile size"></iframe></div>
-  <p class="phcap">390 &times; 844 &mdash; the logical size of an iPhone 14/15, and the width every mobile measurement in the audit was taken at.<span id="phzoom"></span></p>
 </div>
 
 <header class="brandbar">
@@ -524,7 +532,7 @@ body.framed .vbar,body.framed .vstage{display:none}
   </div>
 </nav>
 <div class="sr" role="status" aria-live="polite" id="live"></div>
-<button class="fab" id="fab" aria-pressed="true">Notes: on</button>
+<button class="fab" id="fab" aria-pressed="false">Notes: off</button>
 
 <script>
 /* ═══ Iconos redibujados en SVG (ver nota T1) ═══ */
@@ -669,6 +677,39 @@ const LBL=()=>sv()&&sv().id==="ex"?["SERVICE","TIME","DETAILS"]:["SERVICE","INCO
 function sidx(){const e=sv()&&sv().id==="ex";
  if(S.step<=1)return 0; if(S.step===2)return 1; if(S.step===3)return e?1:2; if(S.step===4)return e?2:3; return 99}
 const kk=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const deK=k=>{const[a,b,c]=k.split("-");return new Date(+a,+b-1,+c)};
+/* Plegado animado del calendario. draw() rehace el HTML, asi que no hay
+   transicion CSS posible: se mide antes, se dibuja, y se anima desde lo
+   medido hasta lo nuevo. La columna del calendario encoge o crece de alto
+   y las horas, que van debajo en movil, suben o bajan con ella sin saltos.
+   Al plegar, los dias de la semana parten de la fila que ocupaban en el mes.
+   En escritorio la altura no cambia y no se anima nada. */
+const QUIETO=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CURVA="cubic-bezier(.22,1,.36,1)",PLIEGUE_MS=420;
+function animarCal(fn,origen){
+ const c0=document.querySelector(".calleft"),h0=c0?c0.getBoundingClientRect().height:0;
+ const t0=origen?origen.getBoundingClientRect().top+scrollY:null;
+ fn();
+ const c1=document.querySelector(".calleft");
+ if(!c0||!c1||QUIETO())return;
+ const h1=c1.getBoundingClientRect().height;
+ if(Math.abs(h1-h0)<2)return;
+ c1.style.overflow="hidden";
+ c1.animate([{height:h0+"px"},{height:h1+"px"}],{duration:PLIEGUE_MS,easing:CURVA})
+   .onfinish=()=>{c1.style.overflow=""};
+ const sel=document.querySelector('.cal2.wk .wkrow .day[aria-pressed="true"]');
+ if(t0===null||!sel||!sel.offsetParent)return;
+ const d=t0-(sel.getBoundingClientRect().top+scrollY);
+ if(Math.abs(d)>1)document.querySelectorAll(".wkrow .day").forEach(b=>
+   b.animate([{transform:`translateY(${d}px)`},{transform:"none"}],{duration:PLIEGUE_MS,easing:CURVA}));
+}
+/* Flechas de semana: los dias entran desde el lado hacia el que se avanza. */
+function deslizarSemana(dir){
+ if(QUIETO())return;
+ document.querySelectorAll(".cal2.wk .wkrow .day").forEach(b=>
+   b.animate([{transform:`translateX(${dir*22}px)`,opacity:0},{transform:"none",opacity:1}],{duration:240,easing:CURVA}));
+}
+const lunesDe=d=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7);
 function sd(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return Math.abs(h)}
 function avail(d){
  if(!S.svc||d<TODAY||d.getDay()===0)return[];
@@ -764,20 +805,33 @@ function vTime(){
  const y=S.cursor.getFullYear(),m=S.cursor.getMonth();
  const start=(new Date(y,m,1).getDay()+6)%7, len=new Date(y,m+1,0).getDate();
  const prevOff=new Date(y,m,1)<=new Date(TODAY.getFullYear(),TODAY.getMonth(),1);
- let cells="";for(let i=0;i<start;i++)cells+="<span></span>";
- for(let d=1;d<=len;d++){const dt=new Date(y,m,d),a=avail(dt);
-  cells+=`<button class="day${+dt===+TODAY?" today":""}" ${a.length?"":"disabled"} data-day="${d}"
+ const dia=dt=>{const a=avail(dt);
+  return `<button class="day${+dt===+TODAY?" today":""}" ${a.length?"":"disabled"} data-day="${kk(dt)}"
    aria-pressed="${!!(S.date&&kk(S.date)===kk(dt))}"
-   aria-label="${dt.toLocaleDateString("en-IE",{weekday:"long",day:"numeric",month:"long"})}${a.length?", "+a.length+" times free":", fully booked"}">${d}</button>`}
+   aria-label="${dt.toLocaleDateString("en-IE",{weekday:"long",day:"numeric",month:"long"})}${a.length?", "+a.length+" times free":", fully booked"}">${dt.getDate()}</button>`};
+ let cells="";for(let i=0;i<start;i++)cells+="<span></span>";
+ for(let d=1;d<=len;d++)cells+=dia(new Date(y,m,d));
+ /* Semana plegada: S.wkOf es su lunes. Solo lo fija un toque del visitante
+    en un dia, asi que la fecha preseleccionada al llegar no pliega nada. */
+ const wk=!!S.wkOf, lun=wk?deK(S.wkOf):null;
+ const sem=wk?Array.from({length:7},(_,i)=>new Date(lun.getFullYear(),lun.getMonth(),lun.getDate()+i)):[];
+ const corto=d=>d.toLocaleDateString("en-IE",{day:"numeric",month:"short"});
+ const wPrevOff=wk&&+lun<=+lunesDe(TODAY);
  const a=S.date?avail(S.date):[];
  return `<h1 class="ph an">Choose a date and time</h1>
- <div class="cal2">
-  <div>
-   <div class="calhead"><button class="calnav" data-mv="-1" ${prevOff?"disabled":""} aria-label="Previous month">‹</button>
-    <span>${new Date(y,m,1).toLocaleDateString("en-IE",{month:"long",year:"numeric"})}</span>
-    <button class="calnav" data-mv="1" aria-label="Next month">›</button></div>
-   <div class="days an">${mk("19","bottom:-13px;left:0")}${mk("20","bottom:-13px;left:35px")}${mk("22","bottom:-13px;left:105px")}${mk("7b","bottom:-13px;left:140px")}
+ <div class="cal2${wk?" wk":""}">
+  <div class="calleft">
+   <div class="calhead"><button class="calnav mnav" data-mv="-1" ${prevOff?"disabled":""} aria-label="Previous month">‹</button>
+    ${wk?`<button class="calnav wnav" data-wv="-1" ${wPrevOff?"disabled":""} aria-label="Previous week">‹</button>`:""}
+    <span class="mlabel">${new Date(y,m,1).toLocaleDateString("en-IE",{month:"long",year:"numeric"})}</span>
+    ${wk?`<span class="wlabel">${corto(sem[0])} to ${corto(sem[6])} ${sem[6].getFullYear()}</span>`:""}
+    <button class="calnav mnav" data-mv="1" aria-label="Next month">›</button>
+    ${wk?`<button class="calnav wnav" data-wv="1" aria-label="Next week">›</button>`:""}</div>
+   <div class="days an mgrid" id="caldays">${mk("19","bottom:-13px;left:0")}${mk("20","bottom:-13px;left:35px")}${mk("22","bottom:-13px;left:105px")}${mk("7b","bottom:-13px;left:140px")}
     ${["Mo","Tu","We","Th","Fr","Sa","Su"].map(d=>`<span class="dw">${d}</span>`).join("")}${cells}</div>
+   ${wk?`<div class="days an wkrow">${mk("19","bottom:-13px;left:0")}${mk("20","bottom:-13px;left:35px")}${mk("22","bottom:-13px;left:105px")}${mk("7b","bottom:-13px;left:140px")}
+    ${["Mo","Tu","We","Th","Fr","Sa","Su"].map(d=>`<span class="dw">${d}</span>`).join("")}${sem.map(dia).join("")}</div>
+   <button type="button" class="wkall" data-act="wkall" aria-controls="caldays" aria-expanded="false">Show the whole month</button>`:""}
   </div>
   <div>
    ${/* Sin referencias espaciales en este texto: el calendario esta a la
@@ -1090,6 +1144,8 @@ function cargarHoras(modo){
  if(modo==="cuelga")return;                       // la peticion que nunca contesta
  S.loadT=setTimeout(()=>{clearTimeout(S.deadT);
    S.load=null; S.loadErr=(modo==="error")?"fail":null; draw();
+   /* draw() rehace la vista: devuelve el foco al control que pidio la carga */
+   const rf=S.refoco&&document.querySelector(S.refoco);S.refoco=null;if(rf&&!rf.disabled)rf.focus();
    say(modo==="error"?"We could not load the available times"
        :(S.date?avail(S.date).length+" times available":"Times loaded"));
  }, CARGA_MS);
@@ -1248,15 +1304,26 @@ document.addEventListener("click",ev=>{
  if(!t.closest(".bub"))closeBub();
 
  const c=t.closest("[data-svc]");
- if(c){S.svc=c.dataset.svc;S.income=null;S.date=null;S.slot=null;S.step=1;draw();say(sv().n+" selected");
+ if(c){S.svc=c.dataset.svc;S.income=null;S.date=null;S.wkOf=null;S.slot=null;S.step=1;draw();say(sv().n+" selected");
    track("booking_service_selected",{service:sv().n,price:sv().price});return}
  const bd=t.closest("[data-band]");
  if(bd){S.income=+bd.dataset.band;draw();track("booking_income_selected",{service:sv().n});return}
  const mv=t.closest("[data-mv]");
- if(mv){S.cursor=new Date(S.cursor.getFullYear(),S.cursor.getMonth()+ +mv.dataset.mv,1);draw();return}
+ if(mv){animarCal(()=>{S.wkOf=null;S.cursor=new Date(S.cursor.getFullYear(),S.cursor.getMonth()+ +mv.dataset.mv,1);draw()});return}
+ /* Semana siguiente o anterior: elige el primer dia con hueco de esa semana,
+    igual que preFecha al llegar, para que haya horas en pantalla sin otro toque. */
+ const wv=t.closest("[data-wv]");
+ if(wv&&!wv.disabled){const l=deK(S.wkOf);l.setDate(l.getDate()+7*wv.dataset.wv);S.wkOf=kk(l);
+   S.cursor=new Date(l.getFullYear(),l.getMonth(),1);S.slot=null;S.date=null;
+   for(let i=0;i<7;i++){const d=new Date(l.getFullYear(),l.getMonth(),l.getDate()+i);
+     if(avail(d).length){S.date=d;S.cursor=new Date(d.getFullYear(),d.getMonth(),1);break}}
+   const sel='[data-wv="'+wv.dataset.wv+'"]';
+   S.refoco=sel;if(S.date)cargarHoras("ok");else{S.refoco=null;draw();say("No times free this week")}
+   deslizarSemana(+wv.dataset.wv);
+   const nb=document.querySelector(sel);if(nb&&!nb.disabled)nb.focus();return}
  const dy=t.closest("[data-day]");
- if(dy&&!dy.disabled){S.date=new Date(S.cursor.getFullYear(),S.cursor.getMonth(),+dy.dataset.day);
-   S.slot=null;cargarHoras("ok");return}
+ if(dy&&!dy.disabled){animarCal(()=>{S.date=deK(dy.dataset.day);S.cursor=new Date(S.date.getFullYear(),S.date.getMonth(),1);
+   S.wkOf=kk(lunesDe(S.date));S.slot=null;cargarHoras("ok")},dy);return}
  const sl=t.closest("[data-slot]");
  if(sl&&!sl.disabled){S.slot=sl.dataset.slot;draw();say(S.slot+" selected");
    track("booking_time_selected",{service:sv().n,appointment_date:kk(S.date),appointment_time:S.slot});return}
@@ -1320,6 +1387,9 @@ document.addEventListener("click",ev=>{
   if(k==="fail"){cargarHoras("error");return}
   if(k==="hang"){cargarHoras("cuelga");return}
   if(k==="otherday"){S.loadErr=null;S.date=null;S.slot=null;draw();say("Pick another day");return}
+  if(k==="wkall"){animarCal(()=>{S.wkOf=null;if(S.date)S.cursor=new Date(S.date.getFullYear(),S.date.getMonth(),1);draw()});
+    const dsel=document.querySelector('.day[aria-pressed="true"]');if(dsel)dsel.focus();
+    say("Showing the whole month");return}
   else if(k==="extend"){read();S.holdUntil=Date.now()+300000;S.hold=300;say("Five more minutes.");
     /* solo la franja: un draw() completo borraria lo escrito y el foco,
        que es exactamente el defecto que este prototipo dice corregir */
@@ -1344,7 +1414,7 @@ document.addEventListener("click",ev=>{
   else if(k==="mgcancel"){S.mg.view="form";draw();
     const r=document.getElementById("mgreason");if(r)r.focus();
     say("Confirm the cancellation below")}
-  else if(k==="mghome"){Object.assign(S,{step:0,svc:null,income:null,date:null,slot:null,ref:null,errs:{},
+  else if(k==="mghome"){Object.assign(S,{step:0,svc:null,income:null,date:null,wkOf:null,slot:null,ref:null,errs:{},
     form:{first:"",last:"",dob:"",occupation:"",company:"",phone:"",email:"",notes:"",discount:"",credit:""}});
     S.mg.view="ok";draw()}
   else if(k==="mgdo"){
@@ -1457,7 +1527,11 @@ document.getElementById("fab").onclick=e=>{
 addEventListener("resize",closeBub);
 /* ═══ Vista escritorio / movil ═══
    Iframe y no un div estrecho: ver el comentario del CSS. Por defecto
-   escritorio, y el iframe no se carga hasta que se pide movil. */
+   arranca en movil y con las notas apagadas, tambien dentro del marco,
+   porque el clon hereda la clase clean. En un telefono de verdad (520px o
+   menos) arranca en escritorio: la pagina ya es la movil y un iframe dentro
+   solo anadiria un segundo scroll. */
+document.body.classList.add("clean");
 /* La vista movil se monta con srcdoc, reconstruyendo el documento desde el DOM
    vivo. Se probo antes con src="?view=frame": funciona, pero el iframe emite un
    load de su about:blank inicial, asi que cualquier comprobacion posterior
@@ -1466,7 +1540,7 @@ addEventListener("resize",closeBub);
    La clase framed se inyecta en el clon porque dentro no hay query que leer. */
 const montar=fr=>{
  const d=document.documentElement.cloneNode(true),bd=d.querySelector("body");
- bd.classList.add("framed");bd.classList.remove("mobmode","clean");
+ bd.classList.add("framed");bd.classList.remove("mobmode");
  fr.srcdoc="<!doctype html>"+d.outerHTML;
 };
 /* Si la ventana no da los 844, se encoge el marco entero en vez de recortarlo.
@@ -1474,25 +1548,24 @@ const montar=fr=>{
    ocupando en el flujo, para que el pie no quede flotando. */
 const ALTO=868;   // 844 de pantalla + 12+12 del bisel
 const escalar=()=>{
- const ph=document.querySelector(".phone"),et=document.getElementById("phzoom");
+ const ph=document.querySelector(".phone");
  if(!ph)return;
  const k=innerWidth<=520?1:Math.min(1,(innerHeight-150)/ALTO);
  ph.style.transform=k<1?"scale("+k.toFixed(4)+")":"";
  ph.style.marginBottom=k<1?Math.round(ALTO*(k-1))+"px":"";
- if(et)et.textContent=k<1?" Shown here at "+Math.round(k*100)+"% of actual size.":"";
 };
 addEventListener("resize",escalar);
 cargarServicios("ok");
 (()=>{
  const tabs=[...document.querySelectorAll(".vt")],fr=document.getElementById("phscr");
- const pick=v=>{
+ const pick=(v,mudo)=>{
   tabs.forEach(t=>{const on=t.dataset.view===v;
    t.setAttribute("aria-checked",String(on));t.tabIndex=on?0:-1});
   document.body.classList.toggle("mobmode",v==="mobile");
   if(v==="mobile"&&!fr.dataset.on){fr.dataset.on="1";montar(fr)}
   if(v==="mobile")escalar();
   closeBub();
-  say(v==="mobile"?"Mobile preview, 390 pixels wide":"Desktop preview");
+  if(!mudo)say(v==="mobile"?"Mobile preview, 390 pixels wide":"Desktop preview");
  };
  tabs.forEach((t,i)=>{
   t.onclick=()=>pick(t.dataset.view);
@@ -1502,6 +1575,7 @@ cargarServicios("ok");
    const n=tabs[(i+(/Right|Down/.test(e.key)?1:tabs.length-1))%tabs.length];
    n.focus();pick(n.dataset.view)};
  });
+ if(!document.body.classList.contains("framed")&&innerWidth>520)pick("mobile",true);
 })();
 draw();
 </script>
